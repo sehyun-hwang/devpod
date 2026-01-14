@@ -14,6 +14,7 @@ import (
 	"github.com/skevetter/devpod/pkg/config"
 	config2 "github.com/skevetter/devpod/pkg/devcontainer/config"
 	"github.com/skevetter/devpod/pkg/gpg"
+	"github.com/skevetter/devpod/pkg/ide/closevscode"
 	"github.com/skevetter/devpod/pkg/ide/fleet"
 	"github.com/skevetter/devpod/pkg/ide/jetbrains"
 	"github.com/skevetter/devpod/pkg/ide/jupyter"
@@ -60,6 +61,8 @@ func browserIDEOpener(
 	switch ideName {
 	case string(config.IDEOpenVSCode):
 		return openVSCodeBrowser, true
+	case string(config.IDECloseVSCode):
+		return openCloseVSCodeBrowser, true
 	case string(config.IDEJupyterNotebook):
 		return openJupyterBrowser, true
 	case string(config.IDERStudio):
@@ -390,6 +393,61 @@ func openVSCodeBrowser(
 		openvscode.ForwardPortsOption,
 	) == config.BoolTrue
 	extraPorts := []string{fmt.Sprintf("%s:%d", addr, openvscode.DefaultVSCodePort)}
+	return tunnel.StartBrowserTunnel(tunnel.BrowserTunnelParams{
+		Ctx:              ctx,
+		DevPodConfig:     params.DevPodConfig,
+		Client:           params.Client,
+		User:             params.User,
+		TargetURL:        targetURL,
+		ForwardPorts:     forwardPorts,
+		ExtraPorts:       extraPorts,
+		AuthSockID:       params.SSHAuthSockID,
+		GitSSHSigningKey: params.GitSSHSigningKey,
+		Logger:           params.Log,
+		DaemonStartFunc:  makeDaemonStartFunc(params, forwardPorts, extraPorts),
+	})
+}
+
+func openCloseVSCodeBrowser(
+	ctx context.Context,
+	ideOptions map[string]config.OptionValue,
+	params Params,
+) error {
+	if params.GPGAgentForwarding {
+		if err := gpg.ForwardAgent(params.Client, params.Log); err != nil {
+			return err
+		}
+	}
+
+	folder := params.Result.SubstitutionContext.ContainerWorkspaceFolder
+	addr, vscodePort, err := ParseAddressAndPort(
+		closevscode.Options.GetValue(ideOptions, closevscode.BindAddressOption),
+		closevscode.DefaultVSCodePort,
+	)
+	if err != nil {
+		return err
+	}
+
+	targetURL := fmt.Sprintf("http://localhost:%d/?folder=%s", vscodePort, folder)
+	if closevscode.Options.GetValue(ideOptions, closevscode.OpenOption) == config.BoolTrue {
+		go func() {
+			if openErr := open2.Open(ctx, targetURL, params.Log); openErr != nil {
+				params.Log.Errorf("error opening vscode cli: %v", openErr)
+			}
+
+			params.Log.Infof(
+				"started vscode cli in browser mode. " +
+					"Please keep this terminal open as long as you use VSCode CLI browser version",
+			)
+		}()
+	}
+
+	params.Log.Infof("Starting vscode cli in browser mode at %s", targetURL)
+	forwardPorts := closevscode.Options.GetValue(
+		ideOptions,
+		closevscode.ForwardPortsOption,
+	) == config.BoolTrue
+	extraPorts := []string{fmt.Sprintf("%s:%d", addr, closevscode.DefaultVSCodePort)}
 	return tunnel.StartBrowserTunnel(tunnel.BrowserTunnelParams{
 		Ctx:              ctx,
 		DevPodConfig:     params.DevPodConfig,

@@ -11,6 +11,7 @@ import (
 	"github.com/skevetter/devpod/pkg/command"
 	"github.com/skevetter/devpod/pkg/config"
 	"github.com/skevetter/devpod/pkg/ide"
+	"github.com/skevetter/devpod/pkg/ide/closevscode"
 	"github.com/skevetter/devpod/pkg/ide/fleet"
 	"github.com/skevetter/devpod/pkg/ide/jetbrains"
 	"github.com/skevetter/devpod/pkg/ide/jupyter"
@@ -57,6 +58,13 @@ var AllowedIDEs = []AllowedIDE{
 		Name:        config.IDEOpenVSCode,
 		DisplayName: "VS Code Browser",
 		Options:     openvscode.Options,
+		Icon:        config.WebsiteAssetsURL + "/vscodebrowser.svg",
+		Group:       config.IDEGroupPrimary,
+	},
+	{
+		Name:        config.IDECloseVSCode,
+		DisplayName: "VSCode CLI",
+		Options:     closevscode.Options,
 		Icon:        config.WebsiteAssetsURL + "/vscodebrowser.svg",
 		Group:       config.IDEGroupPrimary,
 	},

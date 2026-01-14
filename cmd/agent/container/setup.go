@@ -31,6 +31,7 @@ import (
 	"github.com/skevetter/devpod/pkg/dockercredentials"
 	"github.com/skevetter/devpod/pkg/extract"
 	"github.com/skevetter/devpod/pkg/git"
+	"github.com/skevetter/devpod/pkg/ide/closevscode"
 	"github.com/skevetter/devpod/pkg/ide/fleet"
 	"github.com/skevetter/devpod/pkg/ide/jetbrains"
 	"github.com/skevetter/devpod/pkg/ide/jupyter"
@@ -470,6 +471,8 @@ func (cmd *SetupContainerCmd) installIDE(
 		return cmd.setupVSCode(setupInfo, ide.Options, vscode.FlavorBob, log)
 	case string(config2.IDEOpenVSCode):
 		return cmd.setupOpenVSCode(setupInfo, ide.Options, log)
+	case string(config2.IDECloseVSCode):
+		return cmd.setupCloseVSCode(setupInfo, ide.Options, log)
 	case string(config2.IDEGoland):
 		return jetbrains.NewGolandServer(config.GetRemoteUser(setupInfo), ide.Options, log).
 			Install(setupInfo)
@@ -644,6 +647,48 @@ func (cmd *SetupContainerCmd) setupOpenVSCode(
 
 	// start the server in the background
 	return openVSCode.Start()
+}
+
+func (cmd *SetupContainerCmd) setupCloseVSCode(setupInfo *config.Result, ideOptions map[string]config2.OptionValue, log log.Logger) error {
+	log.Debugf("Setup closevscode...")
+	vsCodeConfiguration := config.GetVSCodeConfiguration(setupInfo.MergedConfig)
+	settings := ""
+	if len(vsCodeConfiguration.Settings) > 0 {
+		out, err := json.Marshal(vsCodeConfiguration.Settings)
+		if err != nil {
+			return err
+		}
+
+		settings = string(out)
+	}
+
+	user := config.GetRemoteUser(setupInfo)
+	closeVSCode := closevscode.NewCloseVSCodeServer(vsCodeConfiguration.Extensions, settings, user, "0.0.0.0", strconv.Itoa(closevscode.DefaultVSCodePort), ideOptions, log)
+
+	// install close vscode
+	err := closeVSCode.Install()
+	if err != nil {
+		return err
+	}
+
+	// install extensions in background
+	if len(vsCodeConfiguration.Extensions) > 0 {
+		err = command.StartBackgroundOnce("closevscode-async", func() (*exec.Cmd, error) {
+			log.Infof("Install extensions '%s' in the background", strings.Join(vsCodeConfiguration.Extensions, ","))
+			binaryPath, err := os.Executable()
+			if err != nil {
+				return nil, err
+			}
+
+			return exec.Command(binaryPath, "agent", "container", "closevscode-async", "--setup-info", cmd.SetupInfo), nil
+		})
+		if err != nil {
+			return fmt.Errorf("install extensions: %w", err)
+		}
+	}
+
+	// start the server in the background
+	return closeVSCode.Start()
 }
 
 func configureSystemGitCredentials(

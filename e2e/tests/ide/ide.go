@@ -50,6 +50,9 @@ var _ = ginkgo.Describe("devpod ide test suite", ginkgo.Label("ide"), ginkgo.Ord
 		err = f.DevPodSSHEchoTestString(ctx, tempDir)
 		framework.ExpectNoError(err)
 
+		err = f.DevPodUpWithIDE(ctx, tempDir, "--open-ide=false", "--ide=closevscode")
+		framework.ExpectNoError(err)
+
 		// TODO: test jetbrains ides
 	})
 })
